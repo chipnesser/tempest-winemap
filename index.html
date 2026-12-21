@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tempest wine map</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="description" content="Tempest wine list on a map. Tap a region for tasting notes.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Where the wine comes from">
+<meta property="og:description" content="Every bottle on the Tempest list, placed where it was grown. Tap a region for tasting notes.">
+<meta name="theme-color" content="#1f2a30">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=Instrument+Serif&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a wide map beside a scrolling wine panel; stacked on phones. Sea-glass ocean, oyster-shell land, three wine colors. */
+:root{
+  --paper:#f6f5f1; --panel:#ffffff; --ink:#1f2a30; --muted:#5b6a72; --line:#d3dade;
+  --ocean:#d9e5ea; --land:#f3f0e8; --land-wine:#e4dcc6; --border:#b9c4c9;
+  --sp:#c9961f; --wh:#5d8a3a; --rd:#8b1e3f; --mx:#26343b;
+  --on-sp:#2a1e00; --on-wh:#ffffff; --on-rd:#ffffff; --on-mx:#ffffff;
+  --font-display:"Instrument Serif",Georgia,serif; --font-body:"Hanken Grotesk",system-ui,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --paper:#0e1519; --panel:#162027; --ink:#e8eef1; --muted:#9aa9b1; --line:#2e3e47;
+    --ocean:#10202a; --land:#1f2b32; --land-wine:#2c3a44; --border:#3a4a54;
+    --sp:#e0b04a; --wh:#9bbf6a; --rd:#e0607f; --mx:#cfd9de;
+    --on-sp:#2a1e00; --on-wh:#10200a; --on-rd:#2a0612; --on-mx:#10181c;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#0e1519; --panel:#162027; --ink:#e8eef1; --muted:#9aa9b1; --line:#2e3e47;
+  --ocean:#10202a; --land:#1f2b32; --land-wine:#2c3a44; --border:#3a4a54;
+  --sp:#e0b04a; --wh:#9bbf6a; --rd:#e0607f; --mx:#cfd9de;
+  --on-sp:#2a1e00; --on-wh:#10200a; --on-rd:#2a0612; --on-mx:#10181c;
+  color-scheme:dark;
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.5}
+button{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--rd);outline-offset:2px}
+</style>
+</head>
+<body>
+
+<style>
+.top{max-width:1280px;margin:0 auto;padding:24px 16px 12px;display:flex;flex-direction:column;gap:14px}
+.top h1{font-family:var(--font-display);font-weight:400;font-size:clamp(30px,5vw,46px);line-height:1.05;margin:0;text-wrap:balance}
+.top .sub{margin:0;color:var(--muted);max-width:62ch}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:7px 14px;cursor:pointer;font-weight:500;font-size:14px;display:inline-flex;gap:8px;align-items:center}
+.chip .n{color:var(--muted);font-variant-numeric:tabular-nums;font-weight:400}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.chip[aria-pressed="true"] .n{color:inherit;opacity:.75}
+</style>
+<header class="top">
+  <h1>Where the wine comes from</h1>
+  <p class="sub" id="sub">Every bottle on the list, placed where it was grown. Tap a marker to see what is in the glass.</p>
+  <div class="chips" id="chips" role="group" aria-label="Filter wines"></div>
+</header>
+
+<style>
+.grid{max-width:1280px;margin:0 auto;padding:8px 16px 40px;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+@media (min-width:960px){.grid{grid-template-columns:minmax(0,1.7fr) minmax(340px,1fr);align-items:start}}
+.mapcard{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+#mapwrap{position:relative;height:clamp(360px,60vh,680px);background:var(--ocean)}
+@media (max-width:959px){#mapwrap{height:clamp(300px,78vw,520px)}}
+#map{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#map:active{cursor:grabbing}
+.zbtns{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
+.zbtns button{width:38px;height:38px;border-radius:8px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-size:20px;line-height:1;display:grid;place-items:center}
+.zbtns button.txt{font-size:12px;font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;padding:10px 14px;font-size:13px;color:var(--muted);border-top:1px solid var(--line)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.dot{width:11px;height:11px;border-radius:50%;display:inline-block;flex:none}
+.dot.s{background:var(--sp)}.dot.w{background:var(--wh)}.dot.r{background:var(--rd)}.dot.m{background:var(--mx)}
+.land{fill:var(--land);stroke:none}
+.land.wine{fill:var(--land-wine)}
+.bord{fill:none;stroke:var(--border);stroke-width:.6;vector-effect:non-scaling-stroke}
+.sphere{fill:var(--ocean)}
+.mk{cursor:pointer}
+.mk circle.body{stroke:var(--panel);stroke-width:2}
+.mk text.ct{font-family:var(--font-body);font-size:12px;font-weight:600;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.mk circle.ring{fill:none;stroke:var(--ink);stroke-width:2.5}
+.mk text.lb{font-family:var(--font-body);font-size:12px;font-weight:500;fill:var(--ink);paint-order:stroke;stroke:var(--land);stroke-width:3px;stroke-linejoin:round;pointer-events:none}
+</style>
+<main class="grid">
+  <section class="mapcard" aria-label="World map of wine origins">
+    <div id="mapwrap">
+      <svg id="map" role="group" aria-label="Zoomable world map. Markers show where each wine is from."></svg>
+      <div class="zbtns">
+        <button id="zin" aria-label="Zoom in">+</button>
+        <button id="zout" aria-label="Zoom out">&minus;</button>
+        <button id="zreset" class="txt" aria-label="Reset map view">All</button>
+      </div>
+    </div>
+    <div class="legend">
+      <span><i class="dot s"></i>Sparkling</span><span><i class="dot w"></i>White</span><span><i class="dot r"></i>Red</span><span><i class="dot m"></i>Mixed or a group of places</span>
+      <span>Drag to pan, pinch or scroll to zoom. Numbers are bottles.</span>
+    </div>
+  </section>
+  <aside id="panel" aria-live="polite"></aside>
+</main>
+
+<style>
+#panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:14px}
+@media (min-width:960px){#panel{max-height:calc(clamp(360px,60vh,680px) + 41px);overflow:auto}}
+.ph{display:flex;flex-direction:column;gap:2px}
+.ph h2{font-family:var(--font-display);font-weight:400;font-size:28px;line-height:1.1;margin:0;text-wrap:balance}
+.ph p{margin:0;color:var(--muted);font-size:14px}
+.back{align-self:flex-start;border:1px solid var(--line);background:transparent;border-radius:999px;padding:5px 12px;font-size:13px;cursor:pointer;margin-top:8px}
+.sec{display:flex;flex-direction:column;gap:6px}
+.sec h3{margin:6px 0 0;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600;display:flex;align-items:center;gap:8px}
+.card{border:1px solid var(--line);border-radius:10px;background:var(--paper)}
+.card summary{list-style:none;cursor:pointer;padding:10px 12px;display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;align-items:center}
+.card summary::-webkit-details-marker{display:none}
+.card summary .dot{margin-top:2px}
+.card .nm{font-weight:600;line-height:1.25}
+.card .pr{font-variant-numeric:tabular-nums;font-weight:500}
+.card .wh2{grid-column:2 / 4;color:var(--muted);font-size:13px}
+.card[open]{background:var(--panel);border-color:var(--ink)}
+.card .body{padding:2px 12px 12px 31px;display:flex;flex-direction:column;gap:8px;font-size:15px}
+.card .body p{margin:0;max-width:62ch}
+.card .k{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.tags{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.tag{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:2px 9px;color:var(--muted)}
+.tag.oy{border-color:var(--wh);color:var(--ink)}
+.loc{border:1px solid var(--line);background:transparent;border-radius:8px;padding:5px 11px;font-size:13px;cursor:pointer}
+.foot{font-size:12.5px;color:var(--muted);margin:0}
+</style>
+
+<script src="d3.min.js"></script>
+<script src="topojson-client.min.js"></script>
+<script>
+/* c: s = sparkling, w = white, r = red.  $: price on the list (null when not shown).  o: good with oysters. */
+const PLACES={
+ penedes:{n:"Penedès",s:"Catalonia, Spain",lat:41.35,lon:1.70},
+ rhone_s:{n:"Southern Rhône",s:"France (approximate)",lat:44.2,lon:5.1},
+ alice:{n:"Alice Bel Colle",s:"Piedmont, Italy",lat:44.70,lon:8.47},
+ chigny:{n:"Chigny-les-Roses",s:"Champagne, France",lat:49.17,lon:4.07},
+ reims:{n:"Reims",s:"Champagne, France",lat:49.25,lon:4.03},
+ austria:{n:"Lower Austria",s:"Austria (approximate)",lat:48.55,lon:16.30},
+ bonny:{n:"Santa Cruz Mountains",s:"Central Coast, California",lat:37.0,lon:-122.1},
+ burgundy:{n:"Burgundy",s:"Côte d'Or, France",lat:47.05,lon:4.87},
+ yakima:{n:"Yakima Valley",s:"Washington",lat:46.5,lon:-120.5},
+ bordeaux:{n:"Bordeaux",s:"France",lat:44.85,lon:-0.35},
+ barossa:{n:"Barossa Valley",s:"South Australia",lat:-34.55,lon:138.95},
+ wisconsin:{n:"Prairie du Sac",s:"Wisconsin",lat:43.29,lon:-89.72},
+ sancerre:{n:"Sancerre",s:"Loire, France",lat:47.33,lon:2.84},
+ pouilly:{n:"Pouilly-sur-Loire",s:"Loire, France",lat:47.28,lon:2.95},
+ north_coast:{n:"North Coast",s:"California (broad region)",lat:38.75,lon:-122.60},
+ marlborough:{n:"Marlborough",s:"New Zealand",lat:-41.50,lon:173.90},
+ vouvray:{n:"Vouvray",s:"Loire, France",lat:47.41,lon:0.80},
+ altoadige:{n:"Terlano",s:"Alto Adige, Italy",lat:46.53,lon:11.24},
+ alsace:{n:"Alsace",s:"France",lat:48.10,lon:7.30},
+ muscadet:{n:"Muscadet Sèvre-et-Maine",s:"Loire, France",lat:47.10,lon:-1.35},
+ carneros:{n:"Carneros",s:"Napa and Sonoma, California",lat:38.23,lon:-122.33},
+ chablis:{n:"Chablis",s:"Burgundy, France",lat:47.81,lon:3.80},
+ rias:{n:"Rías Baixas",s:"Galicia, Spain",lat:42.45,lon:-8.75},
+ mosel:{n:"Mosel",s:"Germany",lat:49.92,lon:6.97},
+ gavi:{n:"Gavi",s:"Piedmont, Italy",lat:44.68,lon:8.80},
+ rueda:{n:"Rueda",s:"Castilla y León, Spain",lat:41.40,lon:-4.95},
+ soave:{n:"Soave",s:"Veneto, Italy",lat:45.42,lon:11.25},
+ santamaria:{n:"Santa Maria Valley",s:"California",lat:34.95,lon:-120.43},
+ beaujolais:{n:"Beaujolais",s:"France",lat:46.15,lon:4.65},
+ chinon:{n:"Chinon",s:"Loire, France",lat:47.17,lon:0.24},
+ mendoza:{n:"Mendoza",s:"Argentina",lat:-33.05,lon:-68.85},
+ napa:{n:"Napa Valley",s:"California",lat:38.45,lon:-122.40},
+ alexander:{n:"Alexander Valley",s:"Sonoma, California",lat:38.70,lon:-122.80},
+ chateauneuf:{n:"Châteauneuf-du-Pape",s:"Southern Rhône, France",lat:44.06,lon:4.83},
+ tuscany:{n:"Tuscan coast",s:"Italy (approximate)",lat:43.25,lon:10.58},
+ california:{n:"California blend",s:"Grapes from several regions",lat:37.0,lon:-120.0},
+ jura:{n:"Jura",s:"France",lat:46.90,lon:5.77},
+ stagsleap:{n:"Stags Leap District",s:"Napa, California",lat:38.40,lon:-122.30},
+ drycreek:{n:"Dry Creek Valley",s:"Sonoma, California",lat:38.65,lon:-122.95},
+ barolo:{n:"Barolo",s:"La Morra area, Piedmont, Italy",lat:44.63,lon:8.03}
+};
+const WINES=[
+ {c:"s",n:"Cava Brut",p:"Los Monteros",v:"NV",pl:"penedes",$:44,o:1,g:"Spanish sparkling wine, made like Champagne",note:"Crisp and dry, with green apple, lemon peel and a light toasty edge. Same method as Champagne at a fraction of the price.",pair:"Fried calamari, salty snacks, oysters"},
+ {c:"s",n:"Rosé",p:"La Vieille Ferme",v:"NV",pl:"rhone_s",$:44,o:0,g:"Dry pink wine from France, listed under Sparkling",note:"Strawberry, watermelon and a squeeze of citrus. Made to be served cold and drunk easily. It sits in the Sparkling section, so confirm with the bar whether it has bubbles before you tell a guest.",pair:"Charcuterie, light salads, shrimp"},
+ {c:"s",n:"Moscato",p:"Alice Bel Colle",v:"2024",pl:"alice",$:44,o:0,g:"Lightly sparkling, sweet and low in alcohol",note:"Peach, orange blossom and fresh grape. Sweet but light, usually around 5% alcohol. The dessert or brunch bottle.",pair:"Fruit tarts, blue cheese, spicy food"},
+ {c:"s",n:"Brut Rosé, Premier Cru",p:"Dumangin",v:"NV Champagne",pl:"chigny",$:115,o:1,g:"Pink Champagne, mostly red grapes",note:"Red berries, citrus and fine bubbles with a dry finish. Premier Cru means the grapes come from a highly rated village.",pair:"Oysters, tuna, salmon, fried chicken"},
+ {c:"s",n:"Brut",p:"Canard-Duchêne",v:"NV Champagne",pl:"reims",$:106,o:1,g:"Champagne",note:"Dry and lively, with green apple, lemon and a little brioche. A straightforward, food-friendly Champagne.",pair:"Oysters, fried foods, salty snacks"},
+ {c:"s",n:"Brut Réserve",p:"Taittinger",v:"NV Champagne",pl:"reims",$:143,o:1,g:"Champagne, Chardonnay-led",note:"More Chardonnay than most, so it is lighter and more elegant: citrus, white peach and fresh bread. A classic oyster match.",pair:"Oysters, shellfish, soft cheese"},
+ {c:"s",n:"Brut",p:"Veuve Clicquot",v:"NV Champagne",pl:"reims",$:199,o:0,g:"Champagne, Pinot Noir-led",note:"The house style leans on Pinot Noir: fuller and toastier, with ripe apple, brioche and a savory edge. The name guests already know.",pair:"Fried foods, richer seafood, celebrations"},
+
+ {c:"w",n:"Grüner Veltliner",p:"Hugl",v:"2025",pl:"austria",$:42,o:1,g:"Austria's signature white",note:"Crisp and zippy, with lime, green apple and a peppery bite. Light and refreshing.",pair:"Shellfish, salads, anything with herbs"},
+ {c:"w",n:"Orange wine, Le Cigare Orange",p:"Bonny Doon",v:"2024",pl:"bonny",$:40,o:0,g:"White grapes fermented with their skins",note:"Golden-orange in the glass, with dried apricot, tea and orange peel and a little grip on the finish. An adventurous pour.",pair:"Charcuterie, fried chicken, savory dishes"},
+ {c:"w",n:"Rosé, Coteaux Bourguignons",p:"Louis Jadot",v:"2024",pl:"burgundy",$:48,o:0,g:"Dry pink wine from Burgundy",note:"Dry and delicate, with strawberry, cherry and citrus. Burgundy rosé is typically made from Pinot Noir and Gamay.",pair:"Salmon, light salads, shrimp"},
+ {c:"w",n:"Viognier",p:"Art den Hoed",v:"2024",pl:"yakima",$:60,o:0,g:"Aromatic, full-bodied white",note:"Peach, apricot and honeysuckle with a soft, round texture and little sharpness.",pair:"Crab, lobster, Thai food, creamy sauces"},
+ {c:"w",n:"Bordeaux Blanc",p:"Les Hauts de Lagarde",v:"2024",pl:"bordeaux",$:52,o:1,g:"Usually Sauvignon Blanc with Sémillon",note:"Grapefruit, fresh herbs and a hint of wax. Crisp, with a bit more weight than a straight Sauvignon Blanc.",pair:"Shrimp, grilled fish, oysters"},
+ {c:"w",n:"Sémillon, Woodcutter's",p:"Torbreck",v:"2025",pl:"barossa",$:58,o:0,g:"Fuller white from Australia",note:"Lemon, ripe pear and a waxy texture. Richer than Sauvignon Blanc but still fresh.",pair:"Crab cakes, white fish, rich shrimp"},
+ {c:"w",n:"St. Pepin",p:"Wollersheim",v:"2022",pl:"wisconsin",$:45,o:0,g:"Wisconsin-grown, cold-hardy grape",note:"Bright and aromatic, with apple, pear and white flowers. This grape can be made dry or off-dry, so ask the bar how this one runs. Our local pick.",pair:"Fish fry, cheese curds, spicy dishes"},
+ {c:"w",n:"Sancerre",p:"La Poussie",v:"2024",pl:"sancerre",$:112,o:1,g:"Sauvignon Blanc, Loire Valley",note:"The classic French Sauvignon Blanc: grapefruit, lime, flint and fresh-cut herbs. More restrained and mineral than New Zealand.",pair:"Oysters, goat cheese, grilled fish"},
+ {c:"w",n:"Sauvignon Blanc",p:"Duckhorn",v:"2025 North Coast",pl:"north_coast",$:65,o:1,g:"California Sauvignon Blanc",note:"California in a lean mood: grapefruit, passion fruit and melon with a clean, crisp finish.",pair:"Shrimp, salads, grilled fish"},
+ {c:"w",n:"Sauvignon Blanc",p:"Whitehaven",v:"2025 Marlborough",pl:"marlborough",$:48,o:1,g:"New Zealand Sauvignon Blanc",note:"Loud and fruity: passion fruit, gooseberry and fresh-cut grass. The easy crowd-pleaser.",pair:"Ceviche, shrimp, spicy dishes"},
+ {c:"w",n:"Pouilly-Fumé",p:"Roc de l'Abbaye",v:"2022",pl:"pouilly",$:68,o:1,g:"Sauvignon Blanc, Loire Valley",note:"Sancerre's neighbor across the river. Similar citrus and herbs with a smoky, flinty note, and often better value.",pair:"Oysters, goat cheese, grilled fish"},
+ {c:"w",n:"Chenin Blanc",p:"Champalou",v:"2025 Vouvray",pl:"vouvray",$:63,o:0,g:"Loire Valley white",note:"Quince, honey and green apple, with high acidity that keeps it fresh. Vouvray runs from dry to lightly sweet, so check the style with the bar.",pair:"Pork, rich fish, spicy food"},
+ {c:"w",n:"Pinot Grigio",p:"Terlan",v:"2023 Alto Adige",pl:"altoadige",$:78,o:0,g:"Mountain-grown Italian white",note:"Not the thin supermarket kind. Ripe pear, almond and a mineral, savory finish from high-altitude vineyards.",pair:"Fish, shellfish, light pasta"},
+ {c:"w",n:"Pinot Blanc",p:"Lucien Albrecht",v:"2023 Alsace",pl:"alsace",$:52,o:0,g:"Soft, easy white from Alsace",note:"Gentle and round, with apple, pear and white flowers. This line appears twice on the list.",pair:"Pork, creamy dishes, mild fish"},
+ {c:"w",n:"Muscadet Sèvre-et-Maine sur Lie",p:"Domaine de l'Aurière",v:"2022",pl:"muscadet",$:43,o:1,g:"Bone-dry coastal white",note:"Lemon, sea spray and wet stone. 'Sur lie' means aged on its yeast, which adds a little creamy texture. The traditional oyster wine.",pair:"Oysters, clams, mussels"},
+ {c:"w",n:"Chardonnay",p:"Truchard",v:"2024 Napa",pl:"carneros",$:58,o:0,g:"Napa Chardonnay with restraint",note:"Pear, lemon and light vanilla. Some creaminess but plenty of freshness.",pair:"Roast chicken, crab, lobster"},
+ {c:"w",n:"Chardonnay, Carneros",p:"Rombauer",v:"2024 Napa Valley",pl:"carneros",$:104,o:0,g:"The big, buttery California style",note:"Ripe pineapple, vanilla and toasty oak with a rich, round feel. The style California is famous for.",pair:"Lobster, creamy pasta, roast chicken"},
+ {c:"w",n:"Chablis, Côte de Léchet",p:"Domaine Fourrey",v:"2023",pl:"chablis",$:120,o:1,g:"Chardonnay, lean and mineral",note:"Lemon, green apple and crushed stone with a salty edge. Côte de Léchet is a Premier Cru site, a step above plain Chablis.",pair:"Oysters, shellfish, fish"},
+ {c:"w",n:"Albariño",p:"Martin Codax",v:"2025 Rías Baixas",pl:"rias",$:45,o:1,g:"Spain's Atlantic-coast white",note:"Peach, lemon and a saline finish. Aromatic, but dry.",pair:"Oysters, grilled seafood, octopus"},
+ {c:"w",n:"Riesling Spätlese",p:"Gebrüder Ludwig",v:"2023 Mosel",pl:"mosel",$:44,o:0,g:"Off-dry German Riesling",note:"Spätlese means a later, riper harvest. Peach, lime and wet slate, with some sweetness balanced by sharp acidity and low alcohol.",pair:"Spicy food, pork, fried chicken"},
+ {c:"w",n:"Gavi, San Cristoforo",p:"La Doria",v:"2025",pl:"gavi",$:40,o:1,g:"Italian white from the Cortese grape",note:"Crisp and clean, with green apple, lemon and almond. Italy's easy-drinking dry white.",pair:"Shellfish, light pasta, antipasti"},
+ {c:"w",n:"Verdejo",p:"Marqués de Riscal",v:"2024 Rueda",pl:"rueda",$:48,o:1,g:"Spanish white, herbal and crisp",note:"Grapefruit, fresh herbs and a slightly bitter almond finish. Spain's answer to Sauvignon Blanc.",pair:"Shrimp, salads, grilled fish"},
+ {c:"w",n:"Soave",p:"Pieropan",v:"2025",pl:"soave",$:null,o:1,g:"Italian white, soft and mineral",note:"Pear, almond and white flowers with a mineral edge. Soft but refreshing. The price was cut off in the photo of the list.",pair:"Fried seafood, risotto, light fish"},
+
+ {c:"r",n:"Pinot Noir",p:"Bouchaine",v:"2021 Carneros",pl:"carneros",$:92,o:0,g:"Cool-climate California Pinot",note:"Red cherry, cranberry and a touch of spice. Light on its feet.",pair:"Salmon, duck, mushrooms"},
+ {c:"r",n:"Pinot Noir",p:"Belle Glos",v:"2024 Santa Maria",pl:"santamaria",$:75,o:0,g:"Ripe, plush California Pinot",note:"Dark cherry, cola and baking spice with a round, soft texture.",pair:"Duck, pork, roast chicken"},
+ {c:"r",n:"Pinot Noir, Bourgogne",p:"Arnoux",v:"2023",pl:"burgundy",$:102,o:0,g:"Red Burgundy",note:"Tart cherry, forest floor and subtle spice. More savory and earthy than California Pinot.",pair:"Chicken, mushrooms, salmon"},
+ {c:"r",n:"Gamay",p:"Trenel",v:"2022 Beaujolais-Villages",pl:"beaujolais",$:58,o:0,g:"Light, juicy red",note:"Raspberry, cherry and violets. Good with a slight chill.",pair:"Charcuterie, roast chicken, burgers"},
+ {c:"r",n:"Cabernet Franc",p:"Sauvion",v:"2022 Chinon",pl:"chinon",$:53,o:0,g:"The Loire's savory red",note:"Raspberry, red pepper and pencil shavings, with fresh acidity and soft tannins.",pair:"Pork, lamb, goat cheese"},
+ {c:"r",n:"Malbec, Gran Reserva",p:"Finca El Origen",v:"2020 Mendoza",pl:"mendoza",$:98,o:0,g:"Big Argentine red",note:"Plum, blackberry, violet and cocoa with firm tannins and some oak. Big but smooth.",pair:"Steak, grilled meats"},
+ {c:"r",n:"Cabernet Sauvignon",p:"Black Stallion",v:"2023 Napa",pl:"napa",$:90,o:0,g:"Napa Cabernet",note:"Dark and polished: blackberry, cassis, vanilla and mocha. A classic Napa Cab at a fair price.",pair:"Steak, burgers, aged cheese"},
+ {c:"r",n:"Cabernet Sauvignon",p:"Caymus",v:"2023 Napa",pl:"napa",$:160,o:0,g:"Napa Cabernet, rich style",note:"Ripe black cherry, dark chocolate and sweet oak with a velvety texture. A name guests know and ask for.",pair:"Steak, prime rib, lamb"},
+ {c:"r",n:"Cabernet Sauvignon",p:"Decoy",v:"2023 Alexander Valley",pl:"alexander",$:63,o:0,g:"Sonoma Cabernet",note:"Cassis, plum and cedar with soft tannins. Easier-drinking than most Napa Cabs.",pair:"Burgers, steak, roast meats"},
+ {c:"r",n:"Cabernet Sauvignon",p:"Robert Mondavi",v:"2022 Napa",pl:"napa",$:75,o:0,g:"Napa Cabernet, balanced",note:"Blackcurrant, cedar and a touch of vanilla. Balanced and not too heavy.",pair:"Steak, lamb"},
+ {c:"r",n:"Grenache, La Paillouse",p:"Pierre Amadieu",v:"2022 Châteauneuf-du-Pape",pl:"chateauneuf",$:115,o:0,g:"Warm Southern Rhône red",note:"Ripe raspberry, dried herbs, pepper and a hint of licorice. Warm and spicy.",pair:"Lamb, roast pork, stews"},
+ {c:"r",n:"Super Tuscan",p:"Insoglio",v:"2024 Toscana",pl:"tuscany",$:89,o:0,g:"Modern Tuscan blend",note:"A Super Tuscan is a blend outside the traditional rules, often with international grapes. Expect dark plum, herbs and spice with soft tannins.",pair:"Red-sauce pasta, steak, pizza"},
+ {c:"r",n:"Red blend, Eight Years in the Desert",p:"Orin Swift",v:"2024 California",pl:"california",$:120,o:0,g:"Big, jammy California blend",note:"Blackberry, ripe plum, vanilla and a hint of sweetness. Built to impress.",pair:"Burgers, barbecue, steak"},
+ {c:"r",n:"Red blend",p:"The Prisoner",v:"2024 Napa",pl:"napa",$:86,o:0,g:"Zinfandel-led Napa blend",note:"Dark berry jam, mocha and spice with a soft, plush finish.",pair:"Burgers, barbecue, pizza"},
+ {c:"r",n:"Rouge Tradition",p:"Domaine Rolet",v:"2020 Jura",pl:"jura",$:75,o:0,g:"Light, savory red from eastern France",note:"Light-bodied but savory, with red berries, spice and earth. A step off the usual path.",pair:"Charcuterie, roast chicken, mushrooms"},
+ {c:"r",n:"Petite Syrah",p:"Stag's Leap",v:"2020 Napa",pl:"stagsleap",$:92,o:0,g:"Dark, powerful red",note:"Inky and powerful: blueberry, black pepper and dark chocolate with firm tannins. For guests who want something big.",pair:"Barbecue, ribs, strong cheese"},
+ {c:"r",n:"Meritage, The Mariner",p:"Dry Creek",v:"2021 Sonoma",pl:"drycreek",$:115,o:0,g:"Bordeaux-style blend",note:"Cassis, cedar, dried herbs and fine tannins. Fuller and more structured than a Pinot.",pair:"Steak, lamb, roasts"},
+ {c:"r",n:"Zinfandel",p:"Frog's Leap",v:"2023 Napa",pl:"napa",$:96,o:0,g:"Napa Zinfandel",note:"Raspberry, black pepper and warm spice. Frog's Leap tends toward a fresher, more balanced style.",pair:"Pizza, burgers, ribs"},
+ {c:"r",n:"Nebbiolo",p:"Rocche Costamagna",v:"2020 Barolo",pl:"barolo",$:112,o:0,g:"Barolo, Italy's great structured red",note:"Cherry, rose petal and tar with a firm grip of tannin. Wants rich food, or time in the glass.",pair:"Braises, mushroom dishes, aged cheese"}
+];
+</script>
+
+<script>
+(function(){
+const CAT={s:{label:"Sparkling",cls:"s"},w:{label:"White",cls:"w"},r:{label:"Red",cls:"r"}};
+const WINE_COUNTRIES=new Set(["France","Italy","Spain","Germany","Austria","United States of America","Australia","New Zealand","Argentina"]);
+const state={filter:"all",sel:null,openIdx:null};
+WINES.forEach((w,i)=>w.i=i);
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+
+const FILTERS=[["all","All wines",w=>true],["s","Sparkling",w=>w.c==="s"],["w","White",w=>w.c==="w"],["r","Red",w=>w.c==="r"],["o","Oyster picks",w=>w.o]];
+const passes=w=>FILTERS.find(f=>f[0]===state.filter)[2](w);
+const visible=()=>WINES.filter(passes);
+
+function renderChips(){
+  const box=document.getElementById("chips");
+  box.innerHTML=FILTERS.map(f=>`<button class="chip" data-f="${f[0]}" aria-pressed="${state.filter===f[0]}">${f[1]} <span class="n">${WINES.filter(f[2]).length}</span></button>`).join("");
+  box.querySelectorAll(".chip").forEach(b=>b.onclick=()=>{state.filter=b.dataset.f;state.sel=null;state.openIdx=null;renderChips();drawMarks();renderPanel();});
+}
+
+/* ---------- map ---------- */
+const svg=d3.select("#map");
+let W=0,H=0,proj=d3.geoNaturalEarth1(),pathGen=d3.geoPath(proj),t=d3.zoomIdentity,world=null,gWorld,gMarks,topo=null;
+const zoom=d3.zoom().scaleExtent([1,60]).on("zoom",e=>{t=e.transform;gWorld.attr("transform",t);drawMarks();});
+
+function build(){
+  const el=document.getElementById("map");
+  W=el.clientWidth;H=el.clientHeight;
+  if(!W||!H||!topo)return;
+  proj.fitExtent([[6,6],[W-6,H-6]],{type:"Sphere"});
+  pathGen=d3.geoPath(proj);
+  Object.values(PLACES).forEach(p=>p.xy=proj([p.lon,p.lat]));
+  svg.selectAll("*").remove();
+  svg.attr("viewBox",`0 0 ${W} ${H}`);
+  gWorld=svg.append("g");
+  gWorld.append("path").attr("class","sphere").attr("d",pathGen({type:"Sphere"}));
+  const feats=topojson.feature(topo,topo.objects.countries).features.filter(f=>f.properties.name!=="Antarctica");
+  gWorld.selectAll("path.land").data(feats).join("path").attr("class",f=>"land"+(WINE_COUNTRIES.has(f.properties.name)?" wine":"")).attr("d",pathGen);
+  gWorld.append("path").attr("class","bord").attr("d",pathGen(topojson.mesh(topo,topo.objects.countries,(a,b)=>a!==b)));
+  gMarks=svg.append("g");
+  const ext=[[0,0],[W,H]];
+  zoom.extent(ext).translateExtent(ext);
+  svg.call(zoom);
+  t=d3.zoomIdentity;
+  svg.call(zoom.transform,t);
+}
+
+function placeList(){
+  const by={};
+  visible().forEach(w=>{(by[w.pl]=by[w.pl]||[]).push(w);});
+  return Object.keys(by).map(id=>({id,wines:by[id],n:by[id].length,cats:new Set(by[id].map(w=>w.c))}));
+}
+function catOf(cats){return cats.size===1?[...cats][0]:"m";}
+const FILL={s:["var(--sp)","var(--on-sp)"],w:["var(--wh)","var(--on-wh)"],r:["var(--rd)","var(--on-rd)"],m:["var(--mx)","var(--on-mx)"]};
+
+function drawMarks(){
+  if(!gMarks)return;
+  const R=26,pts=placeList().map(p=>({...p,s:t.apply(PLACES[p.id].xy)})).sort((a,b)=>b.n-a.n);
+  const used=new Set(),groups=[];
+  for(const a of pts){
+    if(used.has(a.id))continue;used.add(a.id);
+    const m=[a];
+    for(const b of pts){if(used.has(b.id))continue;if(Math.hypot(a.s[0]-b.s[0],a.s[1]-b.s[1])<R){m.push(b);used.add(b.id);}}
+    const n=m.reduce((s,p)=>s+p.n,0),cats=new Set();m.forEach(p=>p.cats.forEach(c=>cats.add(c)));
+    const x=m.reduce((s,p)=>s+p.s[0]*p.n,0)/n,y=m.reduce((s,p)=>s+p.s[1]*p.n,0)/n;
+    groups.push({m,n,cats,x,y,key:m.map(p=>p.id).sort().join("|")});
+  }
+  const kind=g=>g.m.length>1?"m":catOf(g.cats);
+  const sel=state.sel?new Set(state.sel):null;
+  const sj=gMarks.selectAll("g.mk").data(groups,g=>g.key);
+  sj.exit().remove();
+  const en=sj.enter().append("g").attr("class","mk").attr("role","button").attr("tabindex",0);
+  en.append("circle").attr("class","body");
+  en.append("circle").attr("class","ring");
+  en.append("text").attr("class","ct");
+  en.append("text").attr("class","lb");
+  en.append("title");
+  const all=en.merge(sj);
+  all.attr("transform",g=>`translate(${g.x},${g.y})`);
+  all.each(function(g){
+    const k=kind(g),r=g.m.length>1?15+Math.min(8,Math.sqrt(g.n)*1.6):(g.n>1?14:11);
+    const d=d3.select(this);
+    d.select("circle.body").attr("r",r).style("fill",FILL[k][0]);
+    d.select("circle.ring").attr("r",r+4).style("display",sel&&g.m.some(p=>sel.has(p.id))?null:"none");
+    d.select("text.ct").text(g.n).style("fill",FILL[k][1]);
+    const single=g.m.length===1;
+    d.select("text.lb").attr("x",r+6).attr("y",1).attr("dominant-baseline","central").text(single&&t.k>=4?PLACES[g.m[0].id].n:"");
+    const names=g.m.map(p=>PLACES[p.id].n);
+    const label=single?`${names[0]}: ${g.n} ${g.n===1?"wine":"wines"}`:`${g.n} wines from ${g.m.length} places`;
+    d.select("title").text(label);
+    d.attr("aria-label",label);
+  });
+  all.on("click",(e,g)=>pick(g)).on("keydown",(e,g)=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();pick(g);}});
+  all.raise();
+}
+
+function pick(g){
+  state.sel=g.m.map(p=>p.id);state.openIdx=null;
+  drawMarks();renderPanel();
+  zoomTo(state.sel);
+  if(window.matchMedia("(max-width:959px)").matches)document.getElementById("panel").scrollIntoView({behavior:"smooth",block:"start"});
+}
+function zoomTo(ids){
+  const xy=ids.map(id=>PLACES[id].xy),xs=xy.map(p=>p[0]),ys=xy.map(p=>p[1]);
+  const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+  const span=Math.max((x1-x0)/W,(y1-y0)/H,1e-4);
+  const k=Math.max(1,Math.min(ids.length===1?9:40,0.6/span));
+  let tr=d3.zoomIdentity.translate(W/2,H/2).scale(k).translate(-(x0+x1)/2,-(y0+y1)/2);
+  tr=zoom.constrain()(tr,[[0,0],[W,H]],[[0,0],[W,H]]);
+  svg.transition().duration(650).call(zoom.transform,tr);
+}
+
+/* ---------- panel ---------- */
+function card(w,open,showLoc){
+  const pl=PLACES[w.pl];
+  return `<details class="card"${open?" open":""}>
+    <summary><i class="dot ${CAT[w.c].cls}"></i><span class="nm">${esc(w.p)} ${esc(w.n)}</span><span class="pr">${w.$==null?"ask":"$"+w.$}</span>
+    <span class="wh2">${esc(w.v)} · ${esc(pl.n)}</span></summary>
+    <div class="body">
+      <div class="tags"><span class="tag">${esc(w.g)}</span>${w.o?'<span class="tag oy">Good with oysters</span>':""}</div>
+      <p>${esc(w.note)}</p>
+      <p><span class="k">Pairs with</span><br>${esc(w.pair)}</p>
+      ${showLoc?`<div><button class="loc" data-loc="${w.i}">Show on map</button></div>`:""}
+    </div></details>`;
+}
+function renderPanel(){
+  const p=document.getElementById("panel");
+  const list=visible();
+  let head,wines,showLoc=true;
+  if(state.sel){
+    wines=list.filter(w=>state.sel.includes(w.pl));
+    if(state.sel.length===1){const pl=PLACES[state.sel[0]];head=`<h2>${esc(pl.n)}</h2><p>${esc(pl.s)} · ${wines.length} ${wines.length===1?"wine":"wines"}</p>`;showLoc=false;}
+    else head=`<h2>${wines.length} wines nearby</h2><p>From ${state.sel.map(id=>esc(PLACES[id].n)).join(", ")}</p>`;
+    head+=`<button class="back" id="showall">Show the whole list</button>`;
+  }else{
+    wines=list;
+    head=`<h2>The whole list</h2><p>${wines.length} wines. Tap one for the tasting note, or tap the map to see a region.</p>`;
+  }
+  let html=`<div class="ph">${head}</div>`;
+  ["s","w","r"].forEach(c=>{
+    const ws=wines.filter(w=>w.c===c);
+    if(!ws.length)return;
+    html+=`<div class="sec"><h3><i class="dot ${CAT[c].cls}"></i>${CAT[c].label} · ${ws.length}</h3>${ws.map(w=>card(w,state.openIdx===w.i||(state.sel&&state.sel.length===1&&wines.length===1),showLoc)).join("")}</div>`;
+  });
+  html+=`<p class="foot">Tasting notes describe the usual style of each wine, not a particular bottle or vintage. Prices are as printed on the list.</p>`;
+  p.innerHTML=html;
+  const sa=document.getElementById("showall");
+  if(sa)sa.onclick=()=>{state.sel=null;state.openIdx=null;drawMarks();renderPanel();resetView();};
+  p.querySelectorAll("[data-loc]").forEach(b=>b.onclick=()=>{
+    const w=WINES[+b.dataset.loc];state.sel=[w.pl];state.openIdx=w.i;drawMarks();renderPanel();zoomTo([w.pl]);
+    document.getElementById("mapwrap").scrollIntoView({behavior:"smooth",block:"nearest"});
+  });
+}
+function resetView(){svg.transition().duration(600).call(zoom.transform,d3.zoomIdentity);}
+
+document.getElementById("zin").onclick=()=>svg.transition().duration(300).call(zoom.scaleBy,1.8);
+document.getElementById("zout").onclick=()=>svg.transition().duration(300).call(zoom.scaleBy,1/1.8);
+document.getElementById("zreset").onclick=()=>{state.sel=null;state.openIdx=null;drawMarks();renderPanel();resetView();};
+
+renderChips();renderPanel();
+document.getElementById("sub").textContent=`${WINES.length} wines from ${new Set(WINES.map(w=>w.pl)).size} places. Tap a marker to see what is in the glass.`;
+
+let lastW=0;
+new ResizeObserver(()=>{const w=document.getElementById("map").clientWidth;if(w&&Math.abs(w-lastW)>2){lastW=w;build();}}).observe(document.getElementById("map"));
+fetch("countries-50m.json").then(r=>r.json()).then(d=>{topo=d;build();}).catch(()=>{document.getElementById("mapwrap").insertAdjacentHTML("beforeend",'<p style="position:absolute;inset:auto 12px 12px 12px;margin:0;color:var(--muted);font-size:14px">The base map did not load. The list still works.</p>');});
+})();
+</script>
+</body>
+</html>
