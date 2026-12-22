@@ -1,0 +1,7 @@
+# NEXT — Wine map touch and Field Guide return
+
+- Branched from latest `main` (`15e3d25`). Reproduced the reported one-finger drag before editing: at 390px, an upward swipe left page scroll at 0 while the zoomed map transform moved. After the fix, the same swipe scrolled the page 228px with an identical map transform.
+- One finger now scrolls the page. Two fingers move the map; pinch and +/− still zoom. Custom two-touch handling shares D3’s constrained transform, scale range, mouse/wheel controls and reset. Instructions match these gestures. Wines and map data are unchanged.
+- A 44px minimum “← Field Guide” link appears above the map only with `?from=field-guide`, returning in the same tab to `https://tempest.hospitalityfuturism.com/field-guide/#learning`. Direct/other-source visits hide it.
+- Added a locked Playwright test dependency and local test runner. This repo has no configured CI: the available GitHub OAuth credential lacks workflow scope, so no workflow was added. Browser checks passed at **320, 390 and 1440 px**: actual return navigation, one tab, no overlap/overflow, one-finger page scroll without map movement, pinch, two-finger pan, +/−, reset and hidden direct entry. Phone gestures use trusted touch events in Chromium emulation, not a physical iPhone. Screenshots: ignored `test-results/wine-{width}.png`.
+- No migration, merge or deployment. **STOP for owner screenshot review and explicit approval before any merge or deployment.**

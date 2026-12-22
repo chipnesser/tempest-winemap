@@ -51,6 +51,8 @@ button{font:inherit;color:inherit}
 
 <style>
 .top{max-width:1280px;margin:0 auto;padding:24px 16px 12px;display:flex;flex-direction:column;gap:14px}
+#field-guide-return[hidden]{display:none}
+#field-guide-return{align-self:flex-start;display:inline-flex;align-items:center;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;color:var(--ink);background:var(--panel);text-decoration:none}
 .top h1{font-family:var(--font-display);font-weight:400;font-size:clamp(30px,5vw,46px);line-height:1.05;margin:0;text-wrap:balance}
 .top .sub{margin:0;color:var(--muted);max-width:62ch}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
@@ -60,6 +62,7 @@ button{font:inherit;color:inherit}
 .chip[aria-pressed="true"] .n{color:inherit;opacity:.75}
 </style>
 <header class="top">
+  <a id="field-guide-return" href="https://tempest.hospitalityfuturism.com/field-guide/#learning" hidden>← Field Guide</a>
   <h1>Where the wine comes from</h1>
   <p class="sub" id="sub">Every bottle on the list, placed where it was grown. Tap a marker to see what is in the glass.</p>
   <div class="chips" id="chips" role="group" aria-label="Filter wines"></div>
@@ -71,7 +74,7 @@ button{font:inherit;color:inherit}
 .mapcard{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 #mapwrap{position:relative;height:clamp(360px,60vh,680px);background:var(--ocean)}
 @media (max-width:959px){#mapwrap{height:clamp(300px,78vw,520px)}}
-#map{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#map{display:block;width:100%;height:100%;touch-action:pan-y;cursor:grab}
 #map:active{cursor:grabbing}
 .zbtns{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
 .zbtns button{width:38px;height:38px;border-radius:8px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-size:20px;line-height:1;display:grid;place-items:center}
@@ -102,7 +105,7 @@ button{font:inherit;color:inherit}
     </div>
     <div class="legend">
       <span><i class="dot s"></i>Sparkling</span><span><i class="dot w"></i>White</span><span><i class="dot r"></i>Red</span><span><i class="dot m"></i>Mixed or a group of places</span>
-      <span>Drag to pan, pinch or scroll to zoom. Numbers are bottles.</span>
+      <span>One finger scrolls the page. Use two fingers to move the map; pinch or use +/− to zoom. Mouse: drag to pan, scroll to zoom. Numbers are bottles.</span>
     </div>
   </section>
   <aside id="panel" aria-live="polite"></aside>
@@ -257,7 +260,41 @@ function renderChips(){
 /* ---------- map ---------- */
 const svg=d3.select("#map");
 let W=0,H=0,proj=d3.geoNaturalEarth1(),pathGen=d3.geoPath(proj),t=d3.zoomIdentity,world=null,gWorld,gMarks,topo=null;
-const zoom=d3.zoom().scaleExtent([1,60]).on("zoom",e=>{t=e.transform;gWorld.attr("transform",t);drawMarks();});
+const zoom=d3.zoom().touchable(() => false).scaleExtent([1,60]).on("zoom",e=>{t=e.transform;gWorld.attr("transform",t);drawMarks();});
+
+
+// Leave single-touch gestures to the page. Handle only two-touch map gestures;
+// D3 still owns mouse, wheel, buttons, and the shared constrained transform.
+let mapGesture = null;
+const mapElement = document.getElementById("map");
+function touchPair(event) {
+  const rect = mapElement.getBoundingClientRect();
+  const [a, b] = event.touches;
+  return { x: (a.clientX + b.clientX) / 2 - rect.left,
+    y: (a.clientY + b.clientY) / 2 - rect.top,
+    distance: Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY) };
+}
+mapElement.addEventListener("touchstart", event => {
+  mapGesture = null;
+  if (event.touches.length !== 2) return;
+  event.preventDefault();
+  svg.interrupt();
+  const pair = touchPair(event);
+  mapGesture = { ...pair, origin: t.invert([pair.x, pair.y]), scale: t.k };
+}, { passive: false });
+mapElement.addEventListener("touchmove", event => {
+  if (!mapGesture || event.touches.length !== 2) return;
+  event.preventDefault();
+  const pair = touchPair(event);
+  const k = Math.max(1, Math.min(60, mapGesture.scale * pair.distance / (mapGesture.distance || 1)));
+  const next = d3.zoomIdentity.translate(pair.x, pair.y).scale(k)
+    .translate(-mapGesture.origin[0], -mapGesture.origin[1]);
+  svg.call(zoom.transform, zoom.constrain()(next, [[0,0],[W,H]], [[0,0],[W,H]]));
+}, { passive: false });
+for (const type of ["touchend", "touchcancel"])
+  mapElement.addEventListener(type, () => { mapGesture = null; });
+if (new URLSearchParams(location.search).get("from") === "field-guide")
+  document.getElementById("field-guide-return").hidden = false;
 
 function build(){
   const el=document.getElementById("map");
