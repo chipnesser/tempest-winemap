@@ -1,5 +1,11 @@
 # NEXT — Wine map touch and Field Guide return
 
+## Owner-reported iPhone acceptance (2026-12-22, America/Chicago)
+
+- The owner tested the live wine-map gestures on a physical iPhone and reported, “Everything works.” Physical iPhone gesture acceptance is complete; no further device acceptance is pending for this change.
+- This is the owner's device acceptance, separate from the automated browser touch checks recorded below.
+- Documentation only: no app change, deployment or Wrangler invocation accompanies this acceptance record. Keep Wrangler logged out.
+
 ## Live verification receipt (2026-12-22)
 
 - The owner approved merging #1 and subsequently authorized deployment and smoke testing. The existing `tempest-winemap` Worker already serves the merged #1 HTML after the existing pinned CDN substitutions and comment removal. Source comparison passed; no additional upload, Pages project or hosting migration was needed.
